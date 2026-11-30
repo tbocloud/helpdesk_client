@@ -62,6 +62,15 @@ With the chat on, the round Support button opens the **Support panel** (`public/
   - When a ticket turns red, the user gets one notice saying what is needed, linked to its chat.
   - A fix waiting for the user's check is brought up again every 3 days until they answer (`inbox.remind_unconfirmed`, daily).
 
+### Files from TBO Support in the chat (`chat_files`)
+
+TBO Support's people can send pictures and PDFs into a user's Support chat (from TBO Support's **Support → Customer chats**). This app advertises the capability `chat_files` (`hub_api.CAPABILITIES`), and TBO Support sends files only to a site that does; a site on an older version gets the text, and the files stay on TBO Support's ticket.
+
+- **How they come:** with the message, in `hub_api.post_message(files=[{file_name, content}])`, the content in base64. Only the hub can call it (the support user's API key, like every `hub_api` call). The same `hub_ref` is kept once, so a retry keeps no second copy of the files.
+- **What is taken** (`chat_files.py`), all checked before any is kept, so one bad file refuses the whole message: PNG, JPG, GIF, WebP and PDF, judged by the name and the first bytes (an SVG, or a `.png` that is not one, is refused); at most 10 files, 10 MB each (or the site's own smaller upload limit) and 25 MB together. The name is only a name: no folders, no odd characters.
+- **Where they are kept:** as private files attached to the chat (Support Conversation). The chat's user opens them, and so do the people who read that ticket's chat: the other person it was raised for and the colleagues who follow it (Support Conversation's read permission follows `chat.history`). A ticket raised from the chat later takes only the user's own files; TBO Support's stay with the chat.
+- **How they show** (`public/js/chat_view.js`): a picture shows in the message and opens full size; a PDF is a link; anything else shows its name. The user's own pictures show the same way.
+
 ### Getting help from where the problem is (Phase 14)
 
 - **Get help** on every form (`public/js/get_help.js`, from Frappe's `form-refresh`) opens the panel on a new chat about that record. A bar over the message box says "About Sales Invoice …"; the user can remove it before sending. The chat starts with their first message (`chat.start` with the record).
