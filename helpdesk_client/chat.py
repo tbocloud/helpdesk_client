@@ -168,7 +168,9 @@ def _keep(doc, reply: dict) -> list[dict]:
 	return kept
 
 
-def _add(doc, message: dict, hub_ref: str | None = None):
+def _add(doc, message: dict, hub_ref: str | None = None, files: list[dict] | None = None):
+	"""`files`: this site's own files for the message (TBO Support's, kept by `chat_files.keep`), never
+	what a message from the hub names."""
 	hub_ref = hub_ref or message.get("name")
 	if hub_ref and frappe.db.exists(MESSAGE, {"conversation": doc.name, "hub_ref": hub_ref}):
 		return None
@@ -181,6 +183,7 @@ def _add(doc, message: dict, hub_ref: str | None = None):
 			"kind": str(message.get("kind") or "Text")[:40],
 			"text": str(message.get("text") or "")[: MAX_TEXT * 2],
 			"card": card if isinstance(card, str) else json.dumps(card) if card else None,
+			"files": json.dumps(files) if files else None,
 			"hub_ref": hub_ref,
 		}
 	).insert(ignore_permissions=True)
@@ -572,8 +575,11 @@ def _ticket_for(doc, reply: dict):
 	)
 	ticket.flags.from_chat = True
 	ticket.insert(ignore_permissions=True)
+	# the user's own files; TBO Support's stay with the chat (the hub has them on its ticket already)
 	for item in frappe.get_all(
-		MESSAGE, filters={"conversation": doc.name, "files": ["is", "set"]}, pluck="files"
+		MESSAGE,
+		filters={"conversation": doc.name, "direction": "Customer", "files": ["is", "set"]},
+		pluck="files",
 	):
 		for f in frappe.parse_json(item) or []:
 			frappe.db.set_value(

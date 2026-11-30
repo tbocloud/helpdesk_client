@@ -3,18 +3,21 @@
 
 """The Support chat (TBO Copilot Phase 5): the site relays its user's messages to TBO Support, signed."""
 
+import base64
 import hashlib
 import hmac
 import json
+import os
+import uuid
 from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from helpdesk_client import chat, hub_api
+from helpdesk_client import chat, chat_files, hub_api
 from helpdesk_client.mcp.auth import HUB_ROLE
 from helpdesk_client.support_user import get_support_user
-from helpdesk_client.tests.test_hub_api import ensure_user
+from helpdesk_client.tests.test_hub_api import ensure_user, make_ticket
 from helpdesk_client.utils.context import signed_in_as_tbo_support
 
 USER = "chat-user@example.com"
@@ -358,3 +361,162 @@ class TestFromTheHub(ChatCase):
 		boot = frappe._dict()
 		set_bootinfo(boot)
 		self.assertTrue(boot["genie_chat_enabled"])
+
+
+STRANGER = "chat-stranger@example.com"
+
+
+def a_png() -> bytes:
+	"""A PNG's signature, and bytes no other file on the site has (Frappe keeps one file per content)."""
+	return b"\x89PNG\r\n\x1a\n" + uuid.uuid4().bytes
+
+
+def a_pdf() -> bytes:
+	"""A real one-page PDF, unique too: Frappe reads a PDF's content when it is saved."""
+	from io import BytesIO
+
+	from pypdf import PdfWriter
+
+	writer, out = PdfWriter(), BytesIO()
+	writer.add_blank_page(width=72, height=72)
+	writer.add_metadata({"/Title": uuid.uuid4().hex})
+	writer.write(out)
+	return out.getvalue()
+
+
+def sent(name: str, content: bytes) -> dict:
+	return {"file_name": name, "content": base64.b64encode(content).decode()}
+
+
+class TestFilesFromTheHub(ChatCase):
+	"""Phase 32 step 7 (capability chat_files): pictures and PDFs from TBO Support's people, kept on the chat."""
+
+	def setUp(self):
+		super().setUp()
+		hold = patch.object(frappe.db, "commit")  # nothing here may outlive the test's rollback
+		hold.start()
+		self.addCleanup(hold.stop)
+		ensure_user(STRANGER)
+		self.chat = self.start()["conversation"]
+		self.addCleanup(self.remove_files)  # before the rollback: it forgets the rows, not the files on disk
+		frappe.set_user(ensure_user(get_support_user(), roles=("System Manager",)))
+
+	def remove_files(self):
+		frappe.set_user("Administrator")
+		for f in self.kept():
+			path = frappe.get_doc("File", f.name).get_full_path()
+			if os.path.exists(path):
+				os.remove(path)
+
+	def kept(self):
+		return frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": chat.CONVERSATION, "attached_to_name": self.chat},
+			fields=["name", "file_name", "file_url", "is_private"],
+			order_by="creation asc",
+		)
+
+	def post(self, files, ref="ref-files", text="Here is the fix"):
+		with patch("helpdesk_client.hub_api.frappe.publish_realtime") as live:
+			answer = hub_api.post_message(
+				self.chat, ref, text, "Agent", "Text", json.dumps({"title": "Sara"}), files=files
+			)
+		self.live = [c for c in live.call_args_list if c.args[0] == "helpdesk_client_chat"]
+		return answer
+
+	def test_a_picture_and_a_pdf_are_kept_private_on_the_chat_and_shown_live(self):
+		picture, steps = a_png(), a_pdf()
+		answer = self.post(json.dumps([sent("screen.png", picture), sent("steps.pdf", steps)]))
+		self.assertFalse(answer["duplicate"])
+		kept = self.kept()
+		self.assertEqual([f.file_name for f in kept], ["screen.png", "steps.pdf"])
+		self.assertTrue(all(f.is_private for f in kept))
+		self.assertEqual(frappe.get_doc("File", kept[0].name).get_content(), picture)
+		shown = self.live[0].args[1]["message"]["files"]
+		self.assertEqual(
+			[(f["file_url"], f["type"]) for f in shown],
+			[(kept[0].file_url, "Image"), (kept[1].file_url, "PDF")],
+		)
+		frappe.set_user(USER)
+		[message] = [m for m in chat.history(self.chat)["messages"] if m["files"]]
+		self.assertEqual(message["text"], "Here is the fix")
+		self.assertEqual([f["file"] for f in message["files"]], [f.name for f in kept])
+
+	def test_files_alone_make_a_message(self):
+		self.post([sent("screen.png", a_png())], text="")
+		self.assertEqual(len(self.kept()), 1)
+
+	def test_the_chats_user_and_the_tickets_people_open_them_and_nobody_else(self):
+		from frappe.core.doctype.file.file import has_permission
+
+		self.post([sent("screen.png", a_png())])
+		file = frappe.get_doc("File", self.kept()[0].name)
+		frappe.set_user("Administrator")
+		self.assertTrue(has_permission(file, "read", user=USER))
+		self.assertFalse(has_permission(file, "read", user=OTHER))
+		with patch("helpdesk_client.utils.hub_ping.frappe.enqueue"):  # no "new ticket" ping
+			ticket = make_ticket(raised_by=USER, status="Open", ticket_id="0412", followers=[{"user": OTHER}])
+		frappe.db.set_value(chat.CONVERSATION, self.chat, "ticket", ticket.name)
+		self.assertTrue(has_permission(file, "read", user=OTHER))  # a colleague who follows the ticket
+		self.assertFalse(has_permission(file, "write", user=OTHER))
+		self.assertFalse(has_permission(file, "read", user=STRANGER))
+		conversation = frappe.get_doc(chat.CONVERSATION, self.chat)
+		self.assertFalse(frappe.has_permission(chat.CONVERSATION, "write", conversation, user=OTHER))
+
+	def test_a_retry_keeps_no_second_copy(self):
+		files = [sent("screen.png", a_png())]
+		self.post(files)
+		again = self.post(files)
+		self.assertTrue(again["duplicate"])
+		self.assertEqual(len(self.kept()), 1)
+		self.assertEqual(self.live, [])
+
+	def test_files_that_break_a_rule_keep_nothing(self):
+		png = a_png()
+		refused = {
+			"an svg": [sent("logo.svg", b"<svg onload='x'></svg>")],
+			"not a picture": [sent("notes.txt", b"plain words")],
+			"a png that is not one": [sent("fake.png", b"<html>not a png</html>")],
+			"a pdf that is not one": [sent("fake.pdf", png)],
+			"not base64": [{"file_name": "screen.png", "content": "not base64!"}],
+			"empty": [sent("screen.png", b"")],
+			"not an object": ["screen.png"],
+			"a good one with a bad one": [sent("screen.png", png), sent("logo.svg", b"<svg/>")],
+		}
+		for reason, files in refused.items():
+			with self.subTest(reason), self.assertRaises(frappe.ValidationError):
+				self.post(files, ref=f"ref-{reason}")
+		two = [sent("a.png", png), sent("b.png", a_png())]
+		for limit, value in (("MAX_FILES", 1), ("MAX_FILE_MB", 0), ("MAX_TOTAL_MB", 0)):
+			with (
+				self.subTest(limit),
+				patch.object(chat_files, limit, value),
+				self.assertRaises(frappe.ValidationError),
+			):
+				self.post(two, ref=f"ref-{limit}")
+		self.assertEqual(self.kept(), [])
+		self.assertFalse(frappe.db.exists(chat.MESSAGE, {"conversation": self.chat, "direction": "Agent"}))
+
+	def test_only_tbo_support_may_send_files(self):
+		frappe.set_user(USER)
+		with self.assertRaises(frappe.PermissionError):
+			self.post([sent("screen.png", a_png())])
+		frappe.set_user("Administrator")
+		self.assertEqual(self.kept(), [])
+
+	def test_a_name_from_tbo_support_is_only_a_name(self):
+		self.assertEqual(chat_files.safe_name("../../sites/x.PNG"), "x.png")
+		self.assertEqual(chat_files.safe_name("C:\\files\\plan.pdf"), "plan.pdf")
+		self.assertEqual(chat_files.safe_name("a<b>.png"), "a_b_.png")
+		self.assertEqual(chat_files.safe_name(".png"), "png")
+
+	def test_a_ticket_raised_later_takes_only_the_users_own_files(self):
+		self.post([sent("screen.png", a_png())])
+		frappe.set_user(USER)
+		self.replies.append(hub_says(state="Ticket raised", ticket="0413", fields={"title": "Margin"}))
+		chat.send(self.chat, action="raise")
+		frappe.set_user("Administrator")
+		self.assertEqual(len(self.kept()), 1)  # still the chat's
+
+	def test_the_site_says_its_chat_takes_files(self):
+		self.assertIn("chat_files", hub_api.capabilities_info()["capabilities"])

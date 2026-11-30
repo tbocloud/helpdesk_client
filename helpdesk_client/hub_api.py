@@ -19,7 +19,8 @@ from helpdesk_client import __version__
 from helpdesk_client.api import _require_support_user
 from helpdesk_client.support_user import get_support_user
 
-CAPABILITIES = ["hub_api_v1", "write_guard_v1", "chat_v1"]
+# chat_files: the chat takes pictures and PDFs from TBO Support's people (post_message's `files`)
+CAPABILITIES = ["hub_api_v1", "write_guard_v1", "chat_v1", "chat_files"]
 CHAT_DIRECTIONS = ("Assistant", "Agent", "System")
 # the labels this app's status field accepts
 CLIENT_STATUSES = ("Pending", "Open", "Replied", "Paused", "Resolved", "Closed")
@@ -126,19 +127,30 @@ def post_message(
 	direction: str = "Assistant",
 	kind: str = "Text",
 	card: str | dict | None = None,
+	files: str | list | None = None,
 ) -> dict:
 	"""A message from TBO Support to one of this site's chats (progress, the team's reply), shown live.
 
 	The same `hub_ref` is never added twice, so the hub may retry freely.
+	`files` (`chat_files`): pictures and PDFs from TBO Support's people, as [{file_name, content}] with the
+	content in base64. They are checked before anything is kept, and kept as private files of the chat.
 	"""
-	from helpdesk_client import chat
+	from helpdesk_client import chat, chat_files
 
 	_require_support_user()
 	hub_ref = _ref(hub_ref)
 	if direction not in CHAT_DIRECTIONS:
 		frappe.throw(_("Unknown direction: {0}").format(direction))
 	doc = frappe.get_doc(chat.CONVERSATION, conversation)
-	row = chat._add(doc, {"direction": direction, "kind": kind, "text": text, "card": card}, hub_ref)
+	files = chat_files.checked(files) if files else []
+	if frappe.db.exists(chat.MESSAGE, {"conversation": doc.name, "hub_ref": hub_ref}):
+		return {"ok": True, "duplicate": True}  # before its files are kept: a retry keeps no second copy
+	row = chat._add(
+		doc,
+		{"direction": direction, "kind": kind, "text": text, "card": card},
+		hub_ref,
+		files=chat_files.keep(doc.name, files),
+	)
 	if not row:
 		return {"ok": True, "duplicate": True}
 	doc.db_set("last_message_at", now_datetime(), update_modified=False)

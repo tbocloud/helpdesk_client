@@ -608,13 +608,7 @@ genie.SupportChatView = class SupportChatView {
 			a.style.display = "block";
 			bubble.appendChild(a);
 		});
-		(message.files || []).forEach((f) => {
-			const span = document.createElement("div");
-			span.className = "text-muted";
-			span.style.fontSize = "12px";
-			span.textContent = "📎 " + (f.file_name || f.file_url);
-			bubble.appendChild(span);
-		});
+		(message.files || []).forEach((f) => bubble.appendChild(this.file_line(f)));
 		wrap.appendChild(bubble);
 		// once the chat is a ticket, only the fix's own buttons still mean something
 		const actions = (card.actions || []).filter(
@@ -647,6 +641,51 @@ genie.SupportChatView = class SupportChatView {
 			this.maybe_similar(wrap);
 		}
 		return wrap;
+	}
+
+	// A file in a message: a picture shows (and opens full size), a PDF is a link, anything else its name.
+	// Only this site's own files open here (TBO Support's are kept as the chat's private files).
+	file_line(f) {
+		const url = String(f.file_url || "");
+		const name = f.file_name || url.split("/").pop();
+		const ext = (url.split("?")[0].split(".").pop() || "").toLowerCase();
+		const kind =
+			f.type ||
+			(["png", "jpg", "jpeg", "gif", "webp"].includes(ext)
+				? "Image"
+				: ext === "pdf"
+				? "PDF"
+				: "");
+		if (!/^\/(private\/)?files\//.test(url) || !["Image", "PDF"].includes(kind)) {
+			const line = document.createElement("div");
+			line.className = "text-muted";
+			line.style.fontSize = "12px";
+			line.textContent = "📎 " + (name || url);
+			return line;
+		}
+		const a = document.createElement("a");
+		a.href = url;
+		a.target = "_blank";
+		a.rel = "noopener noreferrer";
+		a.title = name;
+		if (kind === "Image") {
+			const img = document.createElement("img");
+			img.src = url;
+			img.alt = name;
+			img.style.cssText =
+				"display:block;max-width:100%;max-height:200px;margin-top:6px;border-radius:6px";
+			// it grows the chat once loaded: a reader who was at the end stays at the end
+			img.onload = () => {
+				const b = this.body;
+				if (b.scrollHeight - b.scrollTop - b.clientHeight < img.clientHeight + 60)
+					this.scroll();
+			};
+			a.appendChild(img);
+		} else {
+			a.textContent = "📄 " + name;
+			a.style.cssText = "display:block;margin-top:4px;font-size:12px";
+		}
+		return a;
 	}
 
 	// Before a new ticket is raised: colleagues' open tickets that look the same (Phase 14).

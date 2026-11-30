@@ -19,8 +19,16 @@ def get_permission_query_conditions(user):
 
 
 def has_permission(doc, ptype=None, user=None):
-	"""A chat is its user's own, and System Managers'."""
+	"""A chat is its user's own, and System Managers'. Its ticket's other raiser and the colleagues who follow
+	the ticket read it (as `chat.history` lets them), so they can open the files TBO Support sent in it."""
 	user = user or frappe.session.user
 	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
 		return True
-	return doc.user == user
+	if doc.user == user:
+		return True
+	if (ptype or "read") != "read" or not doc.ticket or not frappe.db.exists("Support Ticket", doc.ticket):
+		return False
+	from helpdesk_client.helpdesk_client.doctype.support_ticket.support_ticket import is_follower, is_raiser
+
+	ticket = frappe.get_doc("Support Ticket", doc.ticket)
+	return is_raiser(ticket, user) or is_follower(ticket, user)
