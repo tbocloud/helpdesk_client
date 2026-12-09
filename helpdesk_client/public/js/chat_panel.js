@@ -94,6 +94,15 @@ genie.SupportChat = class SupportChat {
 		// beside the page it is part of it; over the page it is a dialog
 		this.panel.setAttribute("role", dock ? "complementary" : "dialog");
 		this.resizer.setAttribute("aria-valuenow", String(width));
+		// Docked, the panel covers our corner buttons. They stay where they are: another app that places
+		// its own corner button by what it sees there (an AI assistant's) keeps it above ours, instead of
+		// moving into our place and hiding them when the panel closes. Covered, they are out of reach of
+		// the keyboard and screen readers.
+		genie.corner_buttons().forEach((b) => {
+			b.tabIndex = dock ? -1 : 0;
+			if (dock) b.setAttribute("aria-hidden", "true");
+			else b.removeAttribute("aria-hidden");
+		});
 	}
 
 	set_width(width) {
@@ -164,7 +173,9 @@ genie.SupportChat = class SupportChat {
 			border: "1px solid var(--border-color, #e2e6e9)",
 			borderRadius: "12px",
 			boxShadow: "var(--shadow-lg, 0 8px 24px rgba(0,0,0,.18))",
-			zIndex: 1031,
+			// over the desk's floating layer (Frappe's and other apps' corner buttons, 1030 to 1035),
+			// so none of them covers the message box; under every dialog (1040 and up)
+			zIndex: 1036,
 			overflow: "hidden",
 		});
 		panel.innerHTML = `
@@ -238,6 +249,12 @@ genie.SupportChat = class SupportChat {
 		this.panel.style.display = "none";
 		document.body.classList.remove("genie-support-open");
 		this.layout();
+		// Not docked, the red button was out of sight while the panel was open, and another app's corner
+		// button may have moved onto it: such apps look at the corner again on a resize.
+		requestAnimationFrame(() => {
+			if (genie.corner_buttons().some(genie.covered))
+				window.dispatchEvent(new Event("resize"));
+		});
 	}
 
 	// tab: tickets / chats / actions; for tickets, which one to open; quiet: only switch the tab
@@ -245,7 +262,8 @@ genie.SupportChat = class SupportChat {
 		const data = genie.support_inbox.data;
 		this.panel.style.display = "flex";
 		this.layout();
-		// the red button sits where the panel opens; the Action needed tab says the same
+		// over the page, the panel opens where the red button sits (it hides; docked, the panel covers
+		// it); the Action needed tab says the same
 		document.body.classList.add("genie-support-open");
 		tab = tab || this.tab || (data.tickets.length ? "tickets" : "chats");
 		const changed = tab !== this.tab || (ticket && ticket !== this.picked.tickets);
@@ -423,6 +441,25 @@ genie.save_panel_width = function (width) {
 	} catch (e) {
 		// the panel still resizes for this page
 	}
+};
+
+// The Support button and the red Actions needed button, where the launcher made them.
+genie.corner_buttons = function () {
+	return ["genie-support-fab", "genie-actions-btn"]
+		.map((id) => document.getElementById(id))
+		.filter(Boolean);
+};
+
+// Shown, but something that is not part of it is drawn over it (looked at across its width: a
+// round button covers one end of a wide one).
+genie.covered = function (el) {
+	if (!el.getClientRects().length) return false;
+	const r = el.getBoundingClientRect();
+	const y = r.top + r.height / 2;
+	return [0.15, 0.5, 0.85].some((f) => {
+		const top = document.elementFromPoint(r.left + r.width * f, y);
+		return top && !el.contains(top);
+	});
 };
 
 genie.should_dock = function () {

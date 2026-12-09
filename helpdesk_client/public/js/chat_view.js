@@ -125,7 +125,7 @@ genie.support_css = function () {
 		.genie-sc-item-sub{display:block;color:var(--text-muted,#687178);font-size:12px;overflow:hidden;text-overflow:ellipsis}
 		.genie-sc-item-need{display:block;color:var(--red-600,#c92a2a);font-size:12px}
 		.genie-sc-empty{color:var(--text-muted,#687178);font-size:13px;padding:16px}
-		.genie-support-open #genie-actions-btn{display:none!important}
+		.genie-support-open:not(.genie-docked) #genie-actions-btn{display:none!important}
 		.genie-on-support-page #genie-actions-btn,.genie-on-support-page #genie-support-fab,.genie-on-support-page #genie-support-chat{display:none!important}
 		.genie-sc-page .genie-sc-foot,.genie-sc-page .genie-sc-closed{padding-right:76px}
 		.genie-sc-head small{color:var(--text-muted,#687178);font-size:12px;white-space:nowrap}
@@ -158,7 +158,6 @@ genie.support_css = function () {
 			.genie-rb-buttons{display:flex;gap:6px;margin-left:auto}
 			.genie-rb-hint{color:var(--text-muted,#687178);font-size:12px;margin-top:2px}
 			body.genie-docked{margin-right:var(--genie-docked-width,0px)}
-			body.genie-docked #genie-support-fab{display:none!important}
 			#genie-support-chat .genie-sp-resize{position:absolute;left:0;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2;outline:none}
 			#genie-support-chat .genie-sp-resize:hover,#genie-support-chat .genie-sp-resize:focus-visible{background:var(--primary,#2490ef);opacity:.45}
 			.genie-support-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;padding:6px 12px;border:1px solid var(--blue-200,#c7dcff);background:var(--blue-50,#f0f6ff);border-radius:8px;font-size:13px}
