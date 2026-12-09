@@ -20,7 +20,9 @@ class TestApiSecurity(FrappeTestCase):
 
 	def test_hub_endpoints_accept_post_only(self):
 		for fn in (api.register_connection, api.deregister, api.rotate_credentials, api.generate_login_url):
-			self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func.get(fn), ["POST"], fn.__name__)
+			self.assertEqual(
+				list(frappe.allowed_http_methods_for_whitelisted_func.get(fn) or ()), ["POST"], fn.__name__
+			)
 
 	def test_health_check_does_not_reveal_the_client_id(self):
 		frappe.db.set_single_value("HDS Support Settings", "client_id", "TBO-CONN-2026-00001")

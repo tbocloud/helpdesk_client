@@ -83,7 +83,9 @@ class TestAccess(HubApiCase):
 			hub_api.get_ticket_changes,
 			hub_api.capabilities,
 		):
-			self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func.get(fn), ["POST"], fn.__name__)
+			self.assertEqual(
+				list(frappe.allowed_http_methods_for_whitelisted_func.get(fn) or ()), ["POST"], fn.__name__
+			)
 
 	def test_only_the_support_user_may_call(self):
 		frappe.set_user("Administrator")

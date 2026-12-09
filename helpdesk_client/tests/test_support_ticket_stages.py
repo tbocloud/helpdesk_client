@@ -72,7 +72,9 @@ class TestVisibility(StageCase):
 class TestConfirmAndReopen(StageCase):
 	def test_customer_endpoints_accept_post_only(self):
 		for fn in (api.request_close, api.confirm_resolution, api.reopen):
-			self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func.get(fn), ["POST"], fn.__name__)
+			self.assertEqual(
+				list(frappe.allowed_http_methods_for_whitelisted_func.get(fn) or ()), ["POST"], fn.__name__
+			)
 
 	def test_the_raiser_confirms_and_the_hub_is_asked_to_close(self):
 		doc = make_ticket(stage="Resolved", status="Resolved")

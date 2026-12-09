@@ -332,7 +332,9 @@ class TestDelivery(ChatCase):
 class TestFromTheHub(ChatCase):
 	def test_post_message_is_post_only_for_the_support_user_once_and_live(self):
 		name = self.start()["conversation"]
-		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func.get(hub_api.post_message), ["POST"])
+		self.assertEqual(
+			list(frappe.allowed_http_methods_for_whitelisted_func.get(hub_api.post_message) or ()), ["POST"]
+		)
 		with self.assertRaises(frappe.PermissionError):
 			hub_api.post_message(name, "ref-1", "Working on it", "System", "Stage")
 		frappe.set_user(ensure_user(get_support_user(), roles=("System Manager",)))
