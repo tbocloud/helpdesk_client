@@ -97,8 +97,12 @@ genie.SupportChat = class SupportChat {
 		// Docked, the panel covers our corner buttons. They stay where they are: another app that places
 		// its own corner button by what it sees there (an AI assistant's) keeps it above ours, instead of
 		// moving into our place and hiding them when the panel closes. Covered, they are out of reach of
-		// the keyboard and screen readers.
-		genie.corner_buttons().forEach((b) => {
+		// the keyboard and screen readers; one that has the focus (the panel opened from it with the
+		// keyboard) hands it to the panel first, where Esc works. Focus anywhere else stays where it is.
+		const corner = genie.corner_buttons();
+		if (dock && corner.includes(document.activeElement))
+			this.panel.focus({ preventScroll: true });
+		corner.forEach((b) => {
 			b.tabIndex = dock ? -1 : 0;
 			if (dock) b.setAttribute("aria-hidden", "true");
 			else b.removeAttribute("aria-hidden");
@@ -158,6 +162,8 @@ genie.SupportChat = class SupportChat {
 		panel.className = "genie-no-record";
 		panel.setAttribute("role", "dialog");
 		panel.setAttribute("aria-label", __("TBO Support"));
+		// takes the focus from a corner button the docked panel covers (layout)
+		panel.tabIndex = -1;
 		Object.assign(panel.style, {
 			position: "fixed",
 			right: "24px",

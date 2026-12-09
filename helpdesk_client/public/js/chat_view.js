@@ -158,6 +158,7 @@ genie.support_css = function () {
 			.genie-rb-buttons{display:flex;gap:6px;margin-left:auto}
 			.genie-rb-hint{color:var(--text-muted,#687178);font-size:12px;margin-top:2px}
 			body.genie-docked{margin-right:var(--genie-docked-width,0px)}
+			#genie-support-chat:focus{outline:none}
 			#genie-support-chat .genie-sp-resize{position:absolute;left:0;top:0;bottom:0;width:6px;cursor:col-resize;z-index:2;outline:none}
 			#genie-support-chat .genie-sp-resize:hover,#genie-support-chat .genie-sp-resize:focus-visible{background:var(--primary,#2490ef);opacity:.45}
 			.genie-support-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;padding:6px 12px;border:1px solid var(--blue-200,#c7dcff);background:var(--blue-50,#f0f6ff);border-radius:8px;font-size:13px}
