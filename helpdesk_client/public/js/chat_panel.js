@@ -98,7 +98,8 @@ genie.SupportChat = class SupportChat {
 		// its own corner button by what it sees there (an AI assistant's) keeps it above ours, instead of
 		// moving into our place and hiding them when the panel closes. Covered, they are out of reach of
 		// the keyboard and screen readers; one that has the focus (the panel opened from it with the
-		// keyboard) hands it to the panel first, where Esc works. Focus anywhere else stays where it is.
+		// keyboard) hands it to the panel first, where Esc works, with the panel's focus ring
+		// (:focus-visible, chat_view.js). Focus anywhere else stays where it is.
 		const corner = genie.corner_buttons();
 		if (dock && corner.includes(document.activeElement))
 			this.panel.focus({ preventScroll: true });
