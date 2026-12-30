@@ -17,6 +17,7 @@ import hashlib
 import frappe
 from frappe import _
 
+from helpdesk_client.api_secret import is_valid_api_secret
 from helpdesk_client.support_user import get_support_user
 
 ALLOWED_PATH_PREFIXES = (
@@ -78,10 +79,7 @@ def key_session_user(header: str | None) -> str | None:
 	user = frappe.db.get_value("User", {"api_key": api_key, "enabled": 1}, "name")
 	if not user:
 		return None
-	from frappe.utils.password import get_decrypted_password
-
-	stored = get_decrypted_password("User", user, "api_secret", raise_exception=False)
-	return user if stored and stored == api_secret else None
+	return user if is_valid_api_secret(user, api_secret) else None
 
 
 def before_request():

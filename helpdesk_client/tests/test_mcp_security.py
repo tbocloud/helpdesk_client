@@ -24,10 +24,10 @@ def make_user_with_keys(email):
 		).insert(ignore_permissions=True)
 	user = frappe.get_doc("User", email)
 	user.api_key = frappe.generate_hash(length=15)
-	user.api_secret = frappe.generate_hash(length=15)
+	secret = frappe.generate_hash(length=15)
+	user.api_secret = secret
 	user.enabled = 1
 	user.save(ignore_permissions=True)
-	secret = frappe.utils.password.get_decrypted_password("User", email, "api_secret")
 	return user.api_key, secret
 
 
