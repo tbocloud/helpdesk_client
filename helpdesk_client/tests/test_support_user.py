@@ -8,6 +8,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from helpdesk_client.api import connect_to_hub
+from helpdesk_client.api_secret import is_valid_api_secret
 from helpdesk_client.patches.v15_0_2 import configurable_support_user
 from helpdesk_client.support_user import (
 	DEFAULT_HUB_URL,
@@ -106,7 +107,7 @@ class TestConnectToHub(FrappeTestCase):
 		self.assertEqual(body["support_user"], DEFAULT_SUPPORT_USER)
 		user = frappe.get_doc("User", DEFAULT_SUPPORT_USER)
 		self.assertEqual(user.api_key, body["api_key"])
-		self.assertEqual(user.get_password("api_secret"), body["api_secret"])
+		self.assertTrue(is_valid_api_secret(user.name, body["api_secret"]))
 		self.assertEqual(
 			frappe.db.get_single_value("HDS Support Settings", "qcs_hub_url"),
 			"https://teams.teambackoffice.com",

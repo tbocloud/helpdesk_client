@@ -15,8 +15,8 @@ leaked key of an ordinary user never opens the support tools.
 
 import frappe
 from frappe import _
-from frappe.utils.password import get_decrypted_password
 
+from helpdesk_client.api_secret import is_valid_api_secret
 from helpdesk_client.support_user import get_support_user
 
 HUB_ROLE = "TBO Support Hub"
@@ -55,8 +55,7 @@ def _authenticate_token(credentials):
 	if not user:
 		frappe.throw(_("Invalid API key"), frappe.AuthenticationError)
 
-	stored_secret = get_decrypted_password("User", user, fieldname="api_secret", raise_exception=False)
-	if not stored_secret or api_secret != stored_secret:
+	if not is_valid_api_secret(user, api_secret):
 		frappe.throw(_("Invalid API secret"), frappe.AuthenticationError)
 
 	if not is_hub_user(user):

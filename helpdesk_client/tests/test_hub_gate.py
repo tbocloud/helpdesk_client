@@ -9,14 +9,15 @@ from unittest.mock import MagicMock, patch
 import frappe
 import requests
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils.password import get_decrypted_password
 
 from helpdesk_client import api, hub_gate, setup
+from helpdesk_client.api_secret import is_valid_api_secret
 from helpdesk_client.boot import set_bootinfo
 from helpdesk_client.mcp.session import create_session, validate_session
 from helpdesk_client.patches.v15_0_3 import make_recordings_private
 
 SUPPORT = "gate-support-user@example.com"
+SECRET = "gate-support-secret"
 
 
 def make_support_user_with_keys():
@@ -26,7 +27,7 @@ def make_support_user_with_keys():
 		).insert(ignore_permissions=True)
 	user = frappe.get_doc("User", SUPPORT)
 	user.api_key = frappe.generate_hash(length=15)
-	user.api_secret = frappe.generate_hash(length=15)
+	user.api_secret = SECRET
 	user.save(ignore_permissions=True)
 	frappe.db.set_single_value("HDS Support Settings", "support_user", SUPPORT)
 
@@ -57,13 +58,13 @@ class TestKeySessionGate(FrappeTestCase):
 
 	def support_header(self):
 		key = frappe.db.get_value("User", SUPPORT, "api_key")
-		secret = get_decrypted_password("User", SUPPORT, "api_secret")
-		return f"token {key}:{secret}"
+		return f"token {key}:{SECRET}"
 
 	def test_the_key_is_resolved_from_the_header(self):
 		# at hook time Frappe has not read the key yet, so the gate does it
 		self.assertEqual(hub_gate.key_session_user(self.support_header()), SUPPORT)
 		self.assertIsNone(hub_gate.key_session_user("token wrong:credentials"))
+		self.assertIsNone(hub_gate.key_session_user(self.support_header() + "x"))
 		self.assertIsNone(hub_gate.key_session_user("Bearer some-oauth-token"))
 		self.assertIsNone(hub_gate.key_session_user(None))
 
@@ -182,7 +183,7 @@ class TestKeyRevocation(FrappeTestCase):
 		api.revoke_support_keys()
 
 		self.assertFalse(frappe.db.get_value("User", SUPPORT, "api_key"))
-		self.assertIsNone(get_decrypted_password("User", SUPPORT, "api_secret", raise_exception=False))
+		self.assertFalse(is_valid_api_secret(SUPPORT, SECRET))
 		self.assertFalse(validate_session(session))
 
 	def test_revoke_ends_the_support_users_desk_sessions(self):
